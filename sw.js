@@ -1,6 +1,6 @@
 // Uygulama dosyalarını önbelleğe alır; uygulama sonra internetsiz açılır.
 // Dosyaları güncellediğinde VERSION'u bir artır (v2, v3...).
-const VERSION = 'walletstat-v2';
+const VERSION = 'walletstat-v3';
 const FILES = [
   './',
   './index.html',

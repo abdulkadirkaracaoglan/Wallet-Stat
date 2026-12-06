@@ -216,3 +216,15 @@ button.row:active { background: var(--fill); }
 .field select { -webkit-appearance: none; appearance: none; background: transparent; border: 0; width: 100%; padding: 4px 0; outline: none; }
 .field input[type="month"] { -webkit-appearance: none; appearance: none; display: block; text-align: left; }
 .seg label span { font-size: 13px; }
+
+/* ---------- 1.2: İş / Kişisel, ödeme yolu ---------- */
+.scope-seg { background: var(--card); padding: 3px; }
+.scope-seg button, .scope-seg label span { font-size: 15px; font-weight: 600; padding: 9px 4px; }
+.scope-seg button.on, .scope-seg input:checked + span { background: var(--accent); color: #fff; box-shadow: none; }
+.badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; line-height: 18px; background: var(--fill); color: var(--text); }
+.scope-seg .on .badge { background: rgba(255,255,255,.25); color: #fff; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 6px; margin-right: 6px; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); vertical-align: 2px; }
+.stat-split { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.sheet-body .seg + .seg { margin-top: 8px; }
+.group-head { gap: 10px; }
+.group-head span + span { text-transform: none; text-align: right; }

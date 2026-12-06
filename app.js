@@ -75,7 +75,19 @@ const overdue = r => !!r.due && !settled(r) && r.due < today();
 const kindTitle = k => (k === 'borc' ? 'Borcum' : 'Alacağım');
 const kindCls = k => (k === 'borc' ? 'neg' : 'pos');
 const findRecord = id => db.records.find(r => r.id === id);
-const people = () => [...new Set(db.records.map(r => r.person))].sort((a, b) => a.localeCompare(b, 'tr'));
+const SCOPES = { kisisel: 'Kişisel', is: 'İş' };
+const scopeOf = r => (r.scope === 'is' ? 'is' : 'kisisel');
+const scopeTag = r => (scopeOf(r) === 'is' ? '<small class="tag">İş</small>' : '');
+const people = (scope) => [...new Set(db.records.filter(r => !scope || scopeOf(r) === scope).map(r => r.person))]
+  .sort((a, b) => a.localeCompare(b, 'tr'));
+
+/* Ödeme yolu */
+const METHODS = { nakit: '💵 Nakit', iban: '🏦 IBAN' };
+const methodChip = m => (METHODS[m] ? `<span class="chip">${METHODS[m]}</span>` : '');
+const methodPicker = (sel) => `<div class="seg">
+    ${Object.entries(METHODS).map(([k, v]) => `<label><input type="radio" name="method" value="${k}" ${sel === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+  </div>`;
+const pickMethod = f => (METHODS[f.method] ? f.method : null);
 
 /* ---------- Düzenli: giderler, kredi kartları, hesaba yatacak paralar ----------
  * item = { id, type: 'gider'|'kart'|'gelir', name, cat (gider için), amount|null (tahmini), day (1-31),
@@ -147,14 +159,15 @@ function upcomingItems(windowDays = 10) {
 }
 
 /* =================== Arayüz durumu =================== */
-const ui = { tab: 'ozet', stack: [], debtTab: 'borc', showSettled: false, persisted: null, recMonth: monthOf(today()) };
+const ui = { tab: 'ozet', stack: [], debtTab: 'borc', showSettled: false, persisted: null, recMonth: monthOf(today()),
+             scope: settings.lastScope === 'is' ? 'is' : 'kisisel' };
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function render() {
   let v = null;
   while (ui.stack.length && !v) {
     const top = ui.stack[ui.stack.length - 1];
-    v = top.type === 'debt' ? viewDebt(top.id) : top.type === 'rec' ? viewRec(top.id) : viewPerson(top.name);
+    v = top.type === 'debt' ? viewDebt(top.id) : top.type === 'rec' ? viewRec(top.id) : viewPerson(top.name, top.scope);
     if (!v) ui.stack.pop();
   }
   if (!v) v = VIEWS[ui.tab]();
@@ -175,9 +188,11 @@ const chip = st => `<span class="chip ${st.cls}">${st.text}</span>`;
 function viewOzet() {
   const mk = monthOf(today());
   const income = sum(db.incomes.filter(i => monthOf(i.date) === mk), i => i.amount);
-  const debt = sum(db.records.filter(r => r.kind === 'borc'), remaining);
-  const rec = sum(db.records.filter(r => r.kind === 'alacak'), remaining);
+  const tot = (kind, scope) => sum(db.records.filter(r => r.kind === kind && (!scope || scopeOf(r) === scope)), remaining);
+  const debt = tot('borc'), rec = tot('alacak');
   const net = rec - debt;
+  const hasBiz = db.records.some(r => scopeOf(r) === 'is');
+  const split = kind => hasBiz ? `<p class="stat-split">Kişisel ${tl(tot(kind, 'kisisel'))}<br>İş ${tl(tot(kind, 'is'))}</p>` : '';
   const m = monthRec(mk);
   const leftOver = income - m.outPlanned;
 
@@ -216,8 +231,8 @@ function viewOzet() {
         ${m.inLeft > 0 ? `<div class="hero-note">Bu ay hesaba yatması beklenen: <b class="pos">${tl(m.inLeft)}</b></div>` : ''}
       </div>
       <div class="stats">
-        <div class="stat"><small>Toplam borcum</small><div class="neg">${tl(debt)}</div></div>
-        <div class="stat"><small>Toplam alacağım</small><div class="pos">${tl(rec)}</div></div>
+        <div class="stat"><small>Toplam borcum</small><div class="neg">${tl(debt)}</div>${split('borc')}</div>
+        <div class="stat"><small>Toplam alacağım</small><div class="pos">${tl(rec)}</div>${split('alacak')}</div>
         <div class="stat wide"><small>Net durum (alacak − borç)</small><div class="${net >= 0 ? 'pos' : 'neg'}">${tl(net)}</div></div>
       </div></section>
       ${up.length ? group('<span>Önümüzdeki 10 gün</span>', up.map(upRow).join('')) : ''}
@@ -231,7 +246,7 @@ function upRow(u) {
     return `<button class="row" data-action="openDebt" data-id="${esc(r.id)}">
         <span class="rec-icon">${r.kind === 'borc' ? '↗︎' : '↙︎'}</span>
         <div class="row-main">
-          <div class="row-top"><span class="row-title">${esc(r.person)}</span><span class="amt ${kindCls(r.kind)}">${tl(remaining(r))}</span></div>
+          <div class="row-top"><span class="row-title">${scopeTag(r)}${esc(r.person)}</span><span class="amt ${kindCls(r.kind)}">${tl(remaining(r))}</span></div>
           <div class="row-sub"><span>${kindTitle(r.kind)} · ${dayMonth(r.due)}</span>${chip(overdue(r) ? { cls: 'late', text: 'Gecikti' } : statusByDate(r.due))}</div>
         </div>
       </button>`;
@@ -367,7 +382,7 @@ function viewRec(id) {
       (activeIn(it, mk)
         ? group(`<span>${esc(monthTitle(mk))}</span>${chip(recStatus(it, mk))}`,
             curDone
-              ? kv(`${t.doneWord} · ${shortDate(curDone.date)}`, `<b>${tl(curDone.amount)}</b>`) +
+              ? kv(`${t.doneWord} · ${shortDate(curDone.date)}${curDone.method ? ` · ${METHODS[curDone.method]}` : ''}`, `<b>${tl(curDone.amount)}</b>`) +
                 `<button class="btn danger" data-action="unmarkRec" data-id="${esc(it.id)}" data-mk="${mk}">İşareti geri al</button>`
               : kv(it.type === 'kart' ? 'Son ödeme' : it.type === 'gelir' ? 'Yatış tarihi' : 'Ödeme tarihi', shortDate(occDate(it, mk))) +
                 `<button class="btn" data-action="markRec" data-id="${esc(it.id)}" data-mk="${mk}">✓ ${t.markTitle}</button>`)
@@ -377,7 +392,7 @@ function viewRec(id) {
           ? months.map(k => `<div class="row">
               <div class="row-main">
                 <div class="row-top"><span>${esc(monthTitle(k))}</span><span class="amt">${tl(it.done[k].amount)}</span></div>
-                <div class="row-sub"><span>${t.doneWord}: ${shortDate(it.done[k].date)}</span></div>
+                <div class="row-sub"><span>${t.doneWord}: ${shortDate(it.done[k].date)}</span>${methodChip(it.done[k].method)}</div>
               </div>
               <button class="del-x" data-action="unmarkRec" data-id="${esc(it.id)}" data-mk="${k}" aria-label="Kaydı geri al">⊖</button>
             </div>`).join('')
@@ -408,17 +423,25 @@ function debtRow(r, showKind = false) {
 
 function viewBorc() {
   const t = ui.debtTab;
-  const seg = `<div class="seg">
+  const sc = ui.scope;
+  const scoped = db.records.filter(r => scopeOf(r) === sc);
+  const scopeSeg = `<div class="seg scope-seg">
+      ${Object.entries(SCOPES).map(([k, v]) => {
+        const n = db.records.filter(r => scopeOf(r) === k && !settled(r)).length;
+        return `<button data-action="debtScope" data-v="${k}" class="${sc === k ? 'on' : ''}">${k === 'is' ? '💼' : '👤'} ${v}${n ? ` <span class="badge">${n}</span>` : ''}</button>`;
+      }).join('')}
+    </div>`;
+  const seg = scopeSeg + `<div class="seg">
       <button data-action="debtTab" data-v="borc" class="${t === 'borc' ? 'on' : ''}">Borçlarım</button>
       <button data-action="debtTab" data-v="alacak" class="${t === 'alacak' ? 'on' : ''}">Alacaklarım</button>
-      <button data-action="debtTab" data-v="kisiler" class="${t === 'kisiler' ? 'on' : ''}">Kişiler</button>
+      <button data-action="debtTab" data-v="kisiler" class="${t === 'kisiler' ? 'on' : ''}">${sc === 'is' ? 'Firmalar' : 'Kişiler'}</button>
     </div>`;
-  const actions = `<button class="icon-btn" data-action="addDebt" data-kind="${t === 'alacak' ? 'alacak' : 'borc'}" aria-label="Yeni kayıt">+</button>`;
+  const actions = `<button class="icon-btn" data-action="addDebt" data-kind="${t === 'alacak' ? 'alacak' : 'borc'}" data-scope="${sc}" aria-label="Yeni kayıt">+</button>`;
   let body;
 
   if (t === 'kisiler') {
-    const list = people().map(name => {
-      const rs = db.records.filter(r => r.person === name);
+    const list = people(sc).map(name => {
+      const rs = scoped.filter(r => r.person === name);
       const d = sum(rs.filter(r => r.kind === 'borc'), remaining);
       const a = sum(rs.filter(r => r.kind === 'alacak'), remaining);
       const net = a - d;
@@ -426,7 +449,7 @@ function viewBorc() {
         ? '<span class="muted">Ödeşik</span>'
         : `<span class="amt ${net > 0 ? 'pos' : 'neg'}">${tl(Math.abs(net))}</span>`;
       const sub = Math.abs(net) < 0.005 ? `${rs.length} kayıt` : (net > 0 ? 'sana borçlu' : 'ona borçlusun');
-      return `<button class="row" data-action="openPerson" data-name="${esc(name)}">
+      return `<button class="row" data-action="openPerson" data-name="${esc(name)}" data-scope="${sc}">
           <div class="row-main">
             <div class="row-top"><span class="row-title">${esc(name)}</span>${right}</div>
             <div class="row-sub"><span>${sub}</span></div>
@@ -435,9 +458,9 @@ function viewBorc() {
     });
     body = list.length
       ? group('', list.join(''), 'Aynı kişiye hem borcun hem alacağın varsa net fark gösterilir.')
-      : empty('👥', 'Henüz kimse yok', '+ ile ilk borç ya da alacak kaydını ekle.');
+      : empty(sc === 'is' ? '💼' : '👥', sc === 'is' ? 'Henüz iş kaydı yok' : 'Henüz kimse yok', '+ ile ilk borç ya da alacak kaydını ekle.');
   } else {
-    const items = db.records
+    const items = scoped
       .filter(r => r.kind === t && (ui.showSettled || !settled(r)))
       .sort((a, b) => b.date.localeCompare(a.date));
     const total = sum(items, remaining);
@@ -446,20 +469,20 @@ function viewBorc() {
       ? group(`<span>Kalan toplam</span><b class="${kindCls(t)}">${tl(total)}</b>`, items.map(r => debtRow(r)).join(''))
       : empty('✅', t === 'borc' ? 'Açık borcun yok' : 'Açık alacağın yok', '+ ile yeni kayıt ekleyebilirsin.');
   }
-  return { title: 'Borç & Alacak', actions, html: seg + body };
+  return { title: sc === 'is' ? 'İş · Borç & Alacak' : 'Borç & Alacak', actions, html: seg + body };
 }
 
-function viewPerson(name) {
-  const rs = db.records.filter(r => r.person === name).sort((a, b) => b.date.localeCompare(a.date));
+function viewPerson(name, scope = 'kisisel') {
+  const rs = db.records.filter(r => r.person === name && scopeOf(r) === scope).sort((a, b) => b.date.localeCompare(a.date));
   if (!rs.length) return null;
   const d = sum(rs.filter(r => r.kind === 'borc'), remaining);
   const a = sum(rs.filter(r => r.kind === 'alacak'), remaining);
   const net = a - d;
   return {
     title: name,
-    actions: `<button class="icon-btn" data-action="addDebt" data-person="${esc(name)}" aria-label="Yeni kayıt">+</button>`,
+    actions: `<button class="icon-btn" data-action="addDebt" data-person="${esc(name)}" data-scope="${scope}" aria-label="Yeni kayıt">+</button>`,
     html:
-      group('<span>Durum</span>',
+      group(`<span>Durum${scope === 'is' ? ' · İş' : ''}</span>`,
         kv('Ona borcum', `<b class="neg">${tl(d)}</b>`) +
         kv('Ondan alacağım', `<b class="pos">${tl(a)}</b>`) +
         kv(Math.abs(net) < 0.005 ? 'Net' : net > 0 ? 'Net: sana borçlu' : 'Net: ona borçlusun',
@@ -480,6 +503,7 @@ function viewDebt(id) {
     html:
       group('',
         kv('Tür', `<span class="${kindCls(r.kind)}">${kindTitle(r.kind)}</span>`) +
+        kv('Hesap', scopeOf(r) === 'is' ? '💼 İş' : '👤 Kişisel') +
         kv('Toplam', tl(r.amount)) +
         kv('Ödenen', tl(paid(r))) +
         kv('Kalan', `<b class="${kindCls(r.kind)}">${tl(remaining(r))}</b>`) +
@@ -492,12 +516,12 @@ function viewDebt(id) {
         : group('',
             `<button class="btn" data-action="addPayment" data-id="${esc(r.id)}">＋ ${r.kind === 'borc' ? 'Ödeme yaptım' : 'Ödeme aldım'}</button>` +
             `<button class="btn" data-action="closeDebt" data-id="${esc(r.id)}">✓ Tamamı ödendi, kapat</button>`)) +
-      group('<span>Ödemeler</span>',
+      group(`<span>Ödemeler</span>${pays.some(p => p.method) ? `<span>${Object.keys(METHODS).map(k => { const v = sum(pays.filter(p => p.method === k), p => p.amount); return v ? `${METHODS[k]} ${tl(v)}` : ''; }).filter(Boolean).join(' · ')}</span>` : ''}`,
         pays.length
           ? pays.map(p => `<div class="row">
               <div class="row-main">
                 <div class="row-top"><span>${shortDate(p.date)}</span><span class="amt">${tl(p.amount)}</span></div>
-                ${p.note ? `<div class="row-note">${esc(p.note)}</div>` : ''}
+                ${p.method || p.note ? `<div class="row-sub"><span>${esc(p.note)}</span>${methodChip(p.method)}</div>` : ''}
               </div>
               <button class="del-x" data-action="deletePayment" data-id="${esc(r.id)}" data-pid="${esc(p.id)}" aria-label="Ödemeyi sil">⊖</button>
             </div>`).join('')
@@ -530,7 +554,7 @@ function viewAyar() {
         `<button class="btn" data-action="importBackup">⇩ Yedekten geri yükle</button>`,
         'Uygulamayı ana ekrandan silersen veriler de silinir. Ara sıra yedek alıp "Dosyalar > iPhone\'umda" klasörüne kaydet.') +
       group('', `<button class="btn danger" data-action="wipe">Tüm verileri sil</button>`) +
-      `<p class="hint" style="text-align:center">Wallet Stat · web sürümü 1.1</p>`
+      `<p class="hint" style="text-align:center">Wallet Stat · web sürümü 1.2</p>`
   };
 }
 
@@ -648,13 +672,17 @@ function markRecForm(id, mk) {
       <p class="hint"><b>${esc(it.name)}</b> · ${esc(monthTitle(mk))}</p>
       ${field(it.type === 'kart' ? 'Ödenen tutar (₺) – bu ayki ekstre' : it.type === 'gelir' ? 'Yatan tutar (₺)' : 'Ödenen tutar (₺)', amountInput(it.amount))}
       ${field(it.type === 'gelir' ? 'Hesaba yattığı gün' : 'Ödediğin gün', `<input name="date" type="date" value="${def}">`)}
+      <p class="hint">${it.type === 'gelir' ? 'Nasıl geldi?' : 'Ödeme yolu'}</p>
+      ${methodPicker(it.lastMethod || (it.type === 'gelir' ? 'iban' : settings.lastMethod || 'nakit'))}
       ${it.type === 'gelir' ? `<label class="toggle-row"><span>Gelirlere de ekle</span><input type="checkbox" name="addIncome" checked></label>
         <p class="hint">Açıksa bu para "Gelir" sekmesine de kaydedilir, iki kez girmen gerekmez.</p>` : ''}`,
     f => {
       const amount = parseAmount(f.amount);
       if (!(amount > 0)) return 'Geçerli bir tutar gir.';
       if (!f.date) return 'Tarih seç.';
-      const entry = { amount, date: f.date };
+      const method = pickMethod(f);
+      const entry = { amount, date: f.date, method };
+      if (method) it.lastMethod = method;
       if (it.type === 'gelir' && f.addIncome) {
         const inc = { id: uid(), amount, date: f.date, source: it.name, note: 'Düzenli gelir' };
         db.incomes.push(inc);
@@ -669,15 +697,20 @@ function markRecForm(id, mk) {
 function debtForm(id, preset = {}) {
   const r = id ? findRecord(id) : null;
   const kind = r?.kind || preset.kind || 'borc';
+  const scope = r ? scopeOf(r) : (preset.scope === 'is' ? 'is' : preset.scope === 'kisisel' ? 'kisisel' : ui.scope);
   const d = new Date();
   const defaultDue = ymd(new Date(d.getFullYear(), d.getMonth() + 1, d.getDate()));
   openSheet(r ? 'Kaydı düzenle' : 'Yeni kayıt', `
+      <div class="seg scope-seg">
+        <label><input type="radio" name="scope" value="kisisel" ${scope === 'kisisel' ? 'checked' : ''}><span>👤 Kişisel</span></label>
+        <label><input type="radio" name="scope" value="is" ${scope === 'is' ? 'checked' : ''}><span>💼 İş</span></label>
+      </div>
       <div class="seg">
         <label><input type="radio" name="kind" value="borc" ${kind === 'borc' ? 'checked' : ''}><span>Borcum</span></label>
         <label><input type="radio" name="kind" value="alacak" ${kind === 'alacak' ? 'checked' : ''}><span>Alacağım</span></label>
       </div>
       <p class="hint">Borcum = ben ödeyeceğim · Alacağım = bana ödenecek</p>
-      ${field('Kişi', `<input name="person" type="text" placeholder="İsim" value="${esc(r?.person || preset.person || '')}" list="dlPeople">`)}
+      ${field('Kişi / Firma', `<input name="person" type="text" placeholder="İsim ya da firma adı" value="${esc(r?.person || preset.person || '')}" list="dlPeople">`)}
       <datalist id="dlPeople">${people().map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
       ${field('Tutar (₺)', amountInput(r?.amount))}
       ${field('Tarih', `<input name="date" type="date" value="${esc(r?.date || today())}">`)}
@@ -687,13 +720,14 @@ function debtForm(id, preset = {}) {
     f => {
       const person = (f.person || '').trim();
       const amount = parseAmount(f.amount);
-      if (!person) return 'Kişi adını yaz.';
+      if (!person) return 'Kişi ya da firma adını yaz.';
       if (!(amount > 0)) return 'Geçerli bir tutar gir.';
       if (!f.date) return 'Tarih seç.';
       if (r && amount + 0.005 < paid(r)) return `Tutar, şimdiye kadar ödenen ${tl(paid(r))} tutarından az olamaz.`;
       const data = {
         person, amount, date: f.date,
         kind: f.kind === 'alacak' ? 'alacak' : 'borc',
+        scope: f.scope === 'is' ? 'is' : 'kisisel',
         due: f.hasDue && f.due ? f.due : null,
         note: (f.note || '').trim()
       };
@@ -704,21 +738,25 @@ function debtForm(id, preset = {}) {
   );
 }
 
-function paymentForm(id) {
+function paymentForm(id, full = false) {
   const r = findRecord(id);
   if (!r) return;
   const rem = remaining(r);
-  openSheet(r.kind === 'borc' ? 'Ödeme yaptım' : 'Ödeme aldım', `
-      ${field('Tutar (₺)', amountInput(null, 'payAmount'))}
-      <div class="inline-actions"><button type="button" class="btn small" data-action="fillRemaining" data-v="${rem}">Kalanın tamamı: ${tl(rem)}</button></div>
+  openSheet(full ? 'Tamamı ödendi, kapat' : r.kind === 'borc' ? 'Ödeme yaptım' : 'Ödeme aldım', `
+      ${field('Tutar (₺)', amountInput(full ? rem : null, 'payAmount'))}
+      ${full ? '' : `<div class="inline-actions"><button type="button" class="btn small" data-action="fillRemaining" data-v="${rem}">Kalanın tamamı: ${tl(rem)}</button></div>`}
+      <p class="hint">Ödeme yolu</p>
+      ${methodPicker(settings.lastMethod || 'nakit')}
       ${field('Tarih', `<input name="date" type="date" value="${today()}">`)}
-      ${field('Not', `<input name="note" type="text" placeholder="Nakit, havale…">`)}`,
+      ${field('Not', `<input name="note" type="text" placeholder="İsteğe bağlı (ör. hangi banka, dekont no)">`)}`,
     f => {
       const amount = parseAmount(f.amount);
       if (!(amount > 0)) return 'Geçerli bir tutar gir.';
       if (amount > rem + 0.005) return `Tutar kalan miktardan (${tl(rem)}) fazla olamaz.`;
       if (!f.date) return 'Tarih seç.';
-      r.payments.push({ id: uid(), amount, date: f.date, note: (f.note || '').trim() });
+      const method = pickMethod(f);
+      if (method) { settings.lastMethod = method; saveSettings(); }
+      r.payments.push({ id: uid(), amount, date: f.date, method, note: (f.note || '').trim() });
       persist();
     }
   );
@@ -811,9 +849,10 @@ function sanitize(d) {
     })),
     records: d.records.filter(r => r && isDate(r.date) && num(r.amount) && str(r.person).trim()).map(r => ({
       id: str(r.id) || uid(), person: str(r.person).trim(), kind: r.kind === 'alacak' ? 'alacak' : 'borc',
+      scope: r.scope === 'is' ? 'is' : 'kisisel',
       amount: num(r.amount), date: r.date, due: isDate(r.due) ? r.due : null, note: str(r.note),
       payments: (Array.isArray(r.payments) ? r.payments : []).filter(p => p && isDate(p.date) && num(p.amount))
-        .map(p => ({ id: str(p.id) || uid(), amount: num(p.amount), date: p.date, note: str(p.note) }))
+        .map(p => ({ id: str(p.id) || uid(), amount: num(p.amount), date: p.date, method: METHODS[p.method] ? p.method : null, note: str(p.note) }))
     })),
     recurring: (Array.isArray(d.recurring) ? d.recurring : [])
       .filter(x => x && REC_TYPES[x.type] && str(x.name).trim() && dayNum(x.day))
@@ -825,9 +864,10 @@ function sanitize(d) {
         startMonth: isMonth(x.startMonth) ? x.startMonth : monthOf(today()),
         endMonth: isMonth(x.endMonth) ? x.endMonth : null,
         note: str(x.note),
+        lastMethod: METHODS[x.lastMethod] ? x.lastMethod : undefined,
         done: Object.fromEntries(Object.entries(x.done && typeof x.done === 'object' ? x.done : {})
           .filter(([k, v]) => isMonth(k) && v && num(v.amount) && isDate(v.date))
-          .map(([k, v]) => [k, { amount: num(v.amount), date: v.date, ...(typeof v.incomeId === 'string' ? { incomeId: v.incomeId } : {}) }]))
+          .map(([k, v]) => [k, { amount: num(v.amount), date: v.date, method: METHODS[v.method] ? v.method : null, ...(typeof v.incomeId === 'string' ? { incomeId: v.incomeId } : {}) }]))
       }))
   };
 }
@@ -910,10 +950,11 @@ const actions = {
   },
 
   debtTab: d => { ui.debtTab = d.v; render(); },
-  addDebt: d => debtForm(null, { kind: d.kind, person: d.person }),
+  addDebt: d => debtForm(null, { kind: d.kind, person: d.person, scope: d.scope }),
   editDebt: d => debtForm(d.id),
   openDebt: d => push({ type: 'debt', id: d.id }),
-  openPerson: d => push({ type: 'person', name: d.name }),
+  openPerson: d => push({ type: 'person', name: d.name, scope: d.scope === 'is' ? 'is' : 'kisisel' }),
+  debtScope: d => { ui.scope = d.v === 'is' ? 'is' : 'kisisel'; settings.lastScope = ui.scope; saveSettings(); render(); },
   deleteDebt: d => {
     if (!confirm('Bu kayıt ve tüm ödemeleri silinsin mi?')) return;
     db.records = db.records.filter(r => r.id !== d.id);
@@ -922,12 +963,7 @@ const actions = {
   },
   addPayment: d => paymentForm(d.id),
   fillRemaining: d => { $('#payAmount').value = amountText(+d.v); },
-  closeDebt: d => {
-    const r = findRecord(d.id);
-    if (!r || !confirm(`Kalan ${tl(remaining(r))} ödendi olarak işaretlensin mi?`)) return;
-    r.payments.push({ id: uid(), amount: remaining(r), date: today(), note: 'Kapatıldı' });
-    persist();
-  },
+  closeDebt: d => paymentForm(d.id, true),
   deletePayment: d => {
     const r = findRecord(d.id);
     if (!r || !confirm('Bu ödeme silinsin mi?')) return;
