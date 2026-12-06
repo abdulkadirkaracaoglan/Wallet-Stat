@@ -1,7 +1,7 @@
 // Wallet Stat – çevrimdışı çalışma ve güncelleme
 // İnternet varsa uygulama dosyalarının (sadece kodun) yeni sürümü olup olmadığına bakar,
 // yoksa önbellekteki kopyayla açılır. Kullanıcı verileri hiçbir zaman gönderilmez.
-const VERSION = 'walletstat-v4';
+const VERSION = 'walletstat-v5';
 const FILES = [
   './',
   './index.html',

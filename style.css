@@ -228,3 +228,11 @@ button.row:active { background: var(--fill); }
 .sheet-body .seg + .seg { margin-top: 8px; }
 .group-head { gap: 10px; }
 .group-head span + span { text-transform: none; text-align: right; }
+
+/* ---------- 1.4: Kişisel / İş hesapları ---------- */
+body.biz { --accent: #5e5ce6; }
+@media (prefers-color-scheme: dark) { body.biz { --accent: #7d7aff; } }
+.scope-switch { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; }
+.scope-switch button { font-size: 14px; font-weight: 600; padding: 5px 12px; border-radius: 7px; color: var(--muted); }
+.scope-switch button.on { background: var(--accent); color: #fff; }
+body.biz .topbar h1 { color: var(--accent); }
