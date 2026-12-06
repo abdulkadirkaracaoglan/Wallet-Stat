@@ -5,6 +5,7 @@
  * Kodda hiçbir ağ isteği yoktur; index.html'deki CSP (connect-src 'none') ağ isteklerini zaten engeller.
  */
 
+const APP_VERSION = '1.3';
 const DATA_KEY = 'walletstat.data.v1';
 const SET_KEY = 'walletstat.settings.v1';
 
@@ -554,7 +555,10 @@ function viewAyar() {
         `<button class="btn" data-action="importBackup">⇩ Yedekten geri yükle</button>`,
         'Uygulamayı ana ekrandan silersen veriler de silinir. Ara sıra yedek alıp "Dosyalar > iPhone\'umda" klasörüne kaydet.') +
       group('', `<button class="btn danger" data-action="wipe">Tüm verileri sil</button>`) +
-      `<p class="hint" style="text-align:center">Wallet Stat · web sürümü 1.2</p>`
+      group('<span>Uygulama</span>',
+        kv('Sürüm', APP_VERSION) +
+        `<button class="btn" data-action="checkUpdate">⟳ Güncellemeyi kontrol et</button>`,
+        'İnternet varken uygulama açılışta kendini günceller. Verilerin bu sırada silinmez ve hiçbir yere gönderilmez.')
   };
 }
 
@@ -986,6 +990,13 @@ const actions = {
     $('#lock').hidden = true;
   },
   exportBackup,
+  checkUpdate: async () => {
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    } catch (e) { /* çevrimdışı olabilir */ }
+    location.reload();
+  },
   importBackup: () => $('#importFile').click(),
   wipe: () => {
     if (!confirm('Tüm gelir, düzenli kalem, borç ve alacak kayıtları silinsin mi?')) return;
@@ -1022,5 +1033,16 @@ if (navigator.storage && navigator.storage.persist) {
 
 // Çevrimdışı çalışma: dosyaları bir kez önbelleğe alır, sonra internet gerekmez.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    })
+    .catch(() => {});
+  // Yeni sürüm devreye girince sayfayı bir kez yenile (form açıksa bekle)
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading || !$('#sheet').hidden) return;
+    reloading = true;
+    location.reload();
+  });
 }
