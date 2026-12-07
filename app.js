@@ -5,7 +5,7 @@
  * Kodda hiçbir ağ isteği yoktur; index.html'deki CSP (connect-src 'none') ağ isteklerini zaten engeller.
  */
 
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const DATA_KEY = 'walletstat.data.v1';
 const SET_KEY = 'walletstat.settings.v1';
 
@@ -242,6 +242,7 @@ function viewOzet() {
   const debt = tot('borc'), rec = tot('alacak');
   const k = kasaCalc();
   const biz = ui.scope === 'is';
+  const netDurum = round2(k.kalanBorc - (k.kasa + k.kalanAlacak));
   const net = rec - debt;
   const m = monthRec(mk);
   const leftOver = income - m.outPlanned;
@@ -271,14 +272,14 @@ function viewOzet() {
     title: ui.scope === 'is' ? 'İş Özeti' : 'Özet',
     html: `${banner}
       <section class="group"><div class="card hero">
-        <small>${ui.scope === 'is' ? 'İş · ' : ''}${esc(monthTitle(mk))} · gelirden kalan</small>
-        <div class="big ${leftOver >= 0 ? 'pos' : 'neg'}">${tl(leftOver)}</div>
-        <div class="hero-sub">
-          <div><small>Gelen</small><b class="pos">${tl(income)}</b></div>
-          <div><small>Düzenli gider</small><b class="neg">${tl(m.outPlanned)}</b></div>
-          <div><small>Ödenecek</small><b>${tl(m.outLeft)}</b></div>
-        </div>
-        ${m.inLeft > 0 ? `<div class="hero-note">Bu ay hesaba yatması beklenen: <b class="pos">${tl(m.inLeft)}</b></div>` : ''}
+        <small>${biz ? 'İş · ' : ''}Net durum</small>
+        <div class="big ${netDurum > 0 ? 'neg' : 'pos'}">${tl(netDurum)}</div>
+        <div class="hero-note">${netDurum > 0.004
+          ? `Kasandaki para ve kalan alacakların borcunu kapatmaya <b class="neg">${tl(netDurum)}</b> eksik kalıyor.`
+          : netDurum < -0.004
+            ? `Borcunu kapattıktan sonra sana <b class="pos">${tl(-netDurum)}</b> kalıyor.`
+            : 'Kasan ve alacakların borcunu tam karşılıyor.'}</div>
+        <div class="hero-note">= kalan borç ${tl(k.kalanBorc)} − (kasa ${tl(k.kasa)} + kalan alacak ${tl(k.kalanAlacak)})</div>
       </div>
       <div class="stats three">
         <button class="stat" data-action="openKasa"><small>Toplam borcum</small><div class="neg">${tl(k.B)}</div><span class="stat-hint">Kalan ${tl(debt)}</span></button>
@@ -286,7 +287,7 @@ function viewOzet() {
         <button class="stat" data-action="openKasa"><small>Toplam alacağım</small><div class="pos">${tl(k.A)}</div><span class="stat-hint">Kalan ${tl(rec)}</span></button>
         ${biz
           ? `<button class="stat wide" data-action="openKasa"><small>Kârım (alacak − borç)</small><div class="${k.kar >= 0 ? 'pos' : 'neg'}">${tl(k.kar)}</div></button>`
-          : `<div class="stat wide"><small>Net durum (kalan alacak − kalan borç)</small><div class="${net >= 0 ? 'pos' : 'neg'}">${tl(net)}</div></div>`}
+          : ''}
       </div></section>
       ${up.length ? group('<span>Önümüzdeki 10 gün</span>', up.map(upRow).join('')) : ''}
       ${group('<span>Son 6 ay</span>', chart)}`
