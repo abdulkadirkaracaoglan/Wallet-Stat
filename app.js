@@ -5,7 +5,7 @@
  * Kodda hiçbir ağ isteği yoktur; index.html'deki CSP (connect-src 'none') ağ isteklerini zaten engeller.
  */
 
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.9.1';
 const DATA_KEY = 'walletstat.data.v1';
 const SET_KEY = 'walletstat.settings.v1';
 
@@ -271,7 +271,10 @@ function viewOzet() {
   return {
     title: ui.scope === 'is' ? 'İş Özeti' : 'Özet',
     html: `${banner}
-      <section class="group"><div class="card hero">
+      <section class="group"><div class="card hero has-pop">
+        ${biz ? `<button class="profit-toggle ${ui.showProfit ? 'open' : ''}" data-action="toggleProfit" aria-label="Kârımı göster">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16L12 18z"/></svg></button>
+          ${ui.showProfit ? `<div class="profit-pop">Kârım = <b class="${k.kar >= 0 ? 'pos' : 'neg'}">${tl(Math.abs(k.kar))}</b></div>` : ''}` : ''}
         <small>${biz ? 'İş · ' : ''}Net durum</small>
         <div class="big ${netDurum > 0.004 ? 'neg' : 'pos'}">${tl(Math.abs(netDurum))}</div>
         <div class="hero-note">${netDurum > 0.004
@@ -284,9 +287,6 @@ function viewOzet() {
         <button class="stat" data-action="openKasa"><small>Toplam borcum</small><div class="neg">${tl(k.B)}</div><span class="stat-hint">Kalan ${tl(debt)}</span></button>
         <button class="stat kasa" data-action="openKasa"><small>Kasa <span class="chev-s">›</span></small><div class="kasa-amt">${tl(k.kasa)}</div><span class="stat-hint">Kontrol için dokun</span></button>
         <button class="stat" data-action="openKasa"><small>Toplam alacağım</small><div class="pos">${tl(k.A)}</div><span class="stat-hint">Kalan ${tl(rec)}</span></button>
-        ${biz
-          ? `<button class="stat wide" data-action="openKasa"><small>Kârım (alacak − borç)</small><div class="${k.kar >= 0 ? 'pos' : 'neg'}">${tl(k.kar)}</div></button>`
-          : ''}
       </div></section>
       ${up.length ? group('<span>Önümüzdeki 10 gün</span>', up.map(upRow).join('')) : ''}
       ${group('<span>Son 6 ay</span>', chart)}`
@@ -653,7 +653,7 @@ function viewKasa() {
       group(`<span>${biz ? 'Kâr' : 'Sonuç'}</span>`,
         line('Almam gereken toplam', tl(k.A)) +
         line(`− ${biz ? 'Ona borcum' : 'Toplam borcum'}`, tl(k.B)) +
-        line(`= ${biz ? 'Kârım' : 'Net'}`, tl(k.kar), k.kar >= 0 ? 'pos' : 'neg', true) +
+        line(`= ${biz ? 'Toplam kârım' : 'Net'}`, tl(k.kar), k.kar >= 0 ? 'pos' : 'neg', true) +
         line('− Kendime aldığım', tl(k.D)) +
         line(`= ${biz ? 'Henüz almadığım kâr' : 'Kalan'}`, tl(kalanKar), kalanKar >= 0 ? 'pos' : 'neg', true) +
         `<button class="btn" data-action="addDraw">＋ Kasadan kendime aldım</button>`) +
@@ -998,7 +998,7 @@ $('#lockForm').addEventListener('submit', async e => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) lockNow();
+  if (document.hidden) { lockNow(); ui.showProfit = false; }
   else render(); // gün değişmiş olabilir: "x gün kaldı" yazıları güncellensin
 });
 
@@ -1141,6 +1141,7 @@ const actions = {
   editDebt: d => debtForm(d.id),
   openDebt: d => push({ type: 'debt', id: d.id }),
   openKasa: () => push({ type: 'kasa' }),
+  toggleProfit: () => { ui.showProfit = !ui.showProfit; render(); },
   addDraw: () => drawForm(),
   deleteDraw: d => {
     if (!confirm('Bu kayıt silinsin mi?')) return;
@@ -1210,6 +1211,8 @@ const actions = {
 };
 
 document.addEventListener('click', e => {
+  // kâr penceresi açıkken başka bir yere dokununca kapansın
+  if (ui.showProfit && !e.target.closest('.profit-toggle, .profit-pop')) { ui.showProfit = false; render(); }
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const fn = actions[el.dataset.action];

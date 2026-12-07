@@ -268,3 +268,17 @@ button.stat:active { background: var(--fill); }
 .ok-big { color: var(--pos); }
 .warn-big { color: var(--warn); }
 .bad-big { color: var(--neg); }
+
+/* ---------- 1.9: gizlenebilir kâr ---------- */
+.stat.hidden-profit { align-items: center; }
+.stat.hidden-profit .reveal { color: var(--accent); font-weight: 600; font-size: 15px; }
+
+/* ---------- 1.9.1: kâr üçgeni ---------- */
+.card.hero.has-pop { position: relative; overflow: visible; }
+.profit-toggle { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; }
+.profit-toggle svg { width: 22px; height: 22px; fill: var(--accent); transition: transform .2s; }
+.profit-toggle.open svg { transform: rotate(180deg); }
+.profit-toggle:active { background: var(--fill); }
+.profit-pop { position: absolute; top: 54px; right: 12px; z-index: 5; background: var(--fill); border-radius: 12px; padding: 10px 14px;
+  font-size: 16px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0,0,0,.25), 0 0 0 .5px var(--line); animation: fade .15s; }
+.card.hero > .profit-pop, .card.hero > .profit-toggle { border-top: 0; }
