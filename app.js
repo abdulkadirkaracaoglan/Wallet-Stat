@@ -5,7 +5,7 @@
  * Kodda hiçbir ağ isteği yoktur; index.html'deki CSP (connect-src 'none') ağ isteklerini zaten engeller.
  */
 
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8.1';
 const DATA_KEY = 'walletstat.data.v1';
 const SET_KEY = 'walletstat.settings.v1';
 
@@ -273,13 +273,12 @@ function viewOzet() {
     html: `${banner}
       <section class="group"><div class="card hero">
         <small>${biz ? 'İş · ' : ''}Net durum</small>
-        <div class="big ${netDurum > 0 ? 'neg' : 'pos'}">${tl(netDurum)}</div>
+        <div class="big ${netDurum > 0.004 ? 'neg' : 'pos'}">${tl(Math.abs(netDurum))}</div>
         <div class="hero-note">${netDurum > 0.004
           ? `Kasandaki para ve kalan alacakların borcunu kapatmaya <b class="neg">${tl(netDurum)}</b> eksik kalıyor.`
           : netDurum < -0.004
             ? `Borcunu kapattıktan sonra sana <b class="pos">${tl(-netDurum)}</b> kalıyor.`
             : 'Kasan ve alacakların borcunu tam karşılıyor.'}</div>
-        <div class="hero-note">= kalan borç ${tl(k.kalanBorc)} − (kasa ${tl(k.kasa)} + kalan alacak ${tl(k.kalanAlacak)})</div>
       </div>
       <div class="stats three">
         <button class="stat" data-action="openKasa"><small>Toplam borcum</small><div class="neg">${tl(k.B)}</div><span class="stat-hint">Kalan ${tl(debt)}</span></button>
