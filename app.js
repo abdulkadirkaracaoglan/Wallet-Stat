@@ -5,7 +5,7 @@
  * Kodda hiçbir ağ isteği yoktur; index.html'deki CSP (connect-src 'none') ağ isteklerini zaten engeller.
  */
 
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const DATA_KEY = 'walletstat.data.v1';
 const SET_KEY = 'walletstat.settings.v1';
 
@@ -87,6 +87,18 @@ const scopePicker = sel => `<p class="hint">Hesap</p><div class="seg scope-seg">
     ${Object.entries(SCOPES).map(([k, v]) => `<label><input type="radio" name="scope" value="${k}" ${sel === k ? 'checked' : ''}><span>${k === 'is' ? '💼' : '👤'} ${v}</span></label>`).join('')}
   </div>`;
 const pickScope = (f, fallback) => (f.scope === 'is' || f.scope === 'kisisel' ? f.scope : fallback);
+/* Kasa = alacaklardan tahsil edilen paralar (seçili hesapta) */
+function collections() {
+  return myRecords()
+    .filter(r => r.kind === 'alacak')
+    .flatMap(r => r.payments.map(p => ({ ...p, rec: r })))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+function byMethod(list) {
+  const out = { nakit: 0, iban: 0, none: 0 };
+  for (const p of list) out[METHODS[p.method] ? p.method : 'none'] += p.amount;
+  return out;
+}
 const people = (scope) => [...new Set(db.records.filter(r => !scope || scopeOf(r) === scope).map(r => r.person))]
   .sort((a, b) => a.localeCompare(b, 'tr'));
 
@@ -176,7 +188,8 @@ function render() {
   let v = null;
   while (ui.stack.length && !v) {
     const top = ui.stack[ui.stack.length - 1];
-    v = top.type === 'debt' ? viewDebt(top.id) : top.type === 'rec' ? viewRec(top.id) : viewPerson(top.name, top.scope);
+    v = top.type === 'debt' ? viewDebt(top.id) : top.type === 'rec' ? viewRec(top.id)
+      : top.type === 'kasa' ? viewKasa() : viewPerson(top.name, top.scope);
     if (!v) ui.stack.pop();
   }
   if (!v) v = VIEWS[ui.tab]();
@@ -205,6 +218,7 @@ function viewOzet() {
   const income = sum(incomes.filter(i => monthOf(i.date) === mk), i => i.amount);
   const tot = kind => sum(myRecords().filter(r => r.kind === kind), remaining);
   const debt = tot('borc'), rec = tot('alacak');
+  const kasa = sum(collections(), p => p.amount);
   const net = rec - debt;
   const m = monthRec(mk);
   const leftOver = income - m.outPlanned;
@@ -243,8 +257,9 @@ function viewOzet() {
         </div>
         ${m.inLeft > 0 ? `<div class="hero-note">Bu ay hesaba yatması beklenen: <b class="pos">${tl(m.inLeft)}</b></div>` : ''}
       </div>
-      <div class="stats">
+      <div class="stats three">
         <div class="stat"><small>Toplam borcum</small><div class="neg">${tl(debt)}</div></div>
+        <button class="stat kasa" data-action="openKasa"><small>Kasa <span class="chev-s">›</span></small><div class="kasa-amt">${tl(kasa)}</div></button>
         <div class="stat"><small>Toplam alacağım</small><div class="pos">${tl(rec)}</div></div>
         <div class="stat wide"><small>Net durum (alacak − borç)</small><div class="${net >= 0 ? 'pos' : 'neg'}">${tl(net)}</div></div>
       </div></section>
@@ -471,7 +486,12 @@ function viewBorc() {
       .filter(r => r.kind === t && (ui.showSettled || !settled(r)))
       .sort((a, b) => b.date.localeCompare(a.date));
     const total = sum(items, remaining);
-    body = `<label class="toggle-row"><span>Kapanmışları göster</span><input type="checkbox" data-change="toggleSettled" ${ui.showSettled ? 'checked' : ''}></label>`;
+    const col = t === 'alacak' ? sum(collections(), p => p.amount) : 0;
+    body = t === 'alacak' ? `<div class="stats">
+        <button class="stat kasa" data-action="openKasa"><small>Tahsil edilen <span class="chev-s">›</span></small><div class="kasa-amt">${tl(col)}</div><span class="stat-hint">Nakit / IBAN dökümü için dokun</span></button>
+        <div class="stat"><small>Kalan alacak</small><div class="pos">${tl(sum(scoped.filter(r => r.kind === 'alacak'), remaining))}</div></div>
+      </div>` : '';
+    body += `<label class="toggle-row"><span>Kapanmışları göster</span><input type="checkbox" data-change="toggleSettled" ${ui.showSettled ? 'checked' : ''}></label>`;
     body += items.length
       ? group(`<span>Kalan toplam</span><b class="${kindCls(t)}">${tl(total)}</b>`, items.map(r => debtRow(r)).join(''))
       : empty('✅', t === 'borc' ? 'Açık borcun yok' : 'Açık alacağın yok', '+ ile yeni kayıt ekleyebilirsin.');
@@ -534,6 +554,44 @@ function viewDebt(id) {
             </div>`).join('')
           : `<div class="kv"><span>Henüz ödeme yok</span><span></span></div>`) +
       group('', `<button class="btn danger" data-action="deleteDebt" data-id="${esc(r.id)}">Kaydı sil</button>`)
+  };
+}
+
+/* ---------- Kasa ---------- */
+function viewKasa() {
+  const all = collections();
+  const mk = monthOf(today());
+  const month = all.filter(p => monthOf(p.date) === mk);
+  const a = byMethod(all), m = byMethod(month);
+  const total = sum(all, p => p.amount);
+  const methodRows = (b) =>
+    kv(METHODS.nakit, `<b>${tl(b.nakit)}</b>`) +
+    kv(METHODS.iban, `<b>${tl(b.iban)}</b>`) +
+    (b.none ? kv('❔ Belirtilmemiş', tl(b.none)) : '');
+  const pct = k => (total ? (a[k] / total) * 100 : 0);
+  return {
+    title: ui.scope === 'is' ? 'İş Kasası' : 'Kasa',
+    html:
+      `<section class="group"><div class="card hero">
+        <small>Alacaklardan tahsil edilen toplam</small>
+        <div class="big kasa-amt">${tl(total)}</div>
+        ${total ? `<div class="split-bar"><div class="nakit-bg" style="width:${pct('nakit')}%"></div><div class="iban-bg" style="width:${pct('iban')}%"></div></div>
+          <div class="hero-sub two">
+            <div><small><i class="dot nakit-bg"></i>${METHODS.nakit}</small><b>${tl(a.nakit)}</b></div>
+            <div><small><i class="dot iban-bg"></i>${METHODS.iban}</small><b>${tl(a.iban)}</b></div>
+          </div>` : ''}
+      </div></section>` +
+      (a.none ? `<p class="hint">❔ ${tl(a.none)} tutarındaki tahsilatın ödeme yolu girilmemiş (eski kayıtlar). Kaydın detayından ödemeyi silip yolu seçerek tekrar ekleyebilirsin.</p>` : '') +
+      group(`<span>${esc(monthTitle(mk))}</span><b>${tl(sum(month, p => p.amount))}</b>`, methodRows(m)) +
+      group('<span>Tahsilatlar</span>',
+        all.length
+          ? all.map(p => `<button class="row" data-action="openDebt" data-id="${esc(p.rec.id)}">
+              <div class="row-main">
+                <div class="row-top"><span class="row-title">${esc(p.rec.person)}</span><span class="amt pos">${tl(p.amount)}</span></div>
+                <div class="row-sub"><span>${shortDate(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</span>${methodChip(p.method) || '<span class="chip">❔</span>'}</div>
+              </div><span class="chev">›</span>
+            </button>`).join('')
+          : `<div class="kv"><span>Henüz tahsilat yok. Alacaklarım'da bir kayda girip "Ödeme aldım" dediğinde burada görünür.</span><span></span></div>`)
   };
 }
 
@@ -971,6 +1029,7 @@ const actions = {
   addDebt: d => debtForm(null, { kind: d.kind, person: d.person, scope: d.scope }),
   editDebt: d => debtForm(d.id),
   openDebt: d => push({ type: 'debt', id: d.id }),
+  openKasa: () => push({ type: 'kasa' }),
   openPerson: d => push({ type: 'person', name: d.name, scope: d.scope === 'is' ? 'is' : 'kisisel' }),
   setScope: d => {
     ui.scope = d.v === 'is' ? 'is' : 'kisisel';

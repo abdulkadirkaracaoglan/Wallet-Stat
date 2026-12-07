@@ -236,3 +236,22 @@ body.biz { --accent: #5e5ce6; }
 .scope-switch button { font-size: 14px; font-weight: 600; padding: 5px 12px; border-radius: 7px; color: var(--muted); }
 .scope-switch button.on { background: var(--accent); color: #fff; }
 body.biz .topbar h1 { color: var(--accent); }
+
+/* ---------- 1.5: Kasa ---------- */
+.stats.three { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats.three .stat { padding: 12px 10px; }
+.stats.three .stat div { font-size: 15px; letter-spacing: -.3px; word-break: break-word; }
+.stats.three .stat small { font-size: 12px; }
+button.stat { text-align: left; font: inherit; color: inherit; }
+button.stat:active { background: var(--fill); }
+.stat.kasa { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.kasa-amt { color: var(--accent); }
+.chev-s { color: var(--accent); font-weight: 600; }
+.stat-hint { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.split-bar { display: flex; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; margin-top: 12px; }
+.card.hero > .split-bar { border-top: 0; }
+.split-bar > div { height: 100%; }
+.nakit-bg { background: var(--pos); }
+.iban-bg { background: #0a84ff; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+.hero-sub.two { grid-template-columns: 1fr 1fr; }
