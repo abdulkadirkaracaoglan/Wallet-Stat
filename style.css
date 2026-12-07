@@ -255,3 +255,16 @@ button.stat:active { background: var(--fill); }
 .iban-bg { background: #0a84ff; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 .hero-sub.two { grid-template-columns: 1fr 1fr; }
+
+/* ---------- 1.6: Hesap kontrolü ---------- */
+.kv.calc span:first-child { color: var(--text); }
+.kv.total { background: color-mix(in srgb, var(--fill) 55%, transparent); }
+.count-field { margin: 0; border-radius: 0; }
+.card > .count-field input { font-size: 24px; font-weight: 600; }
+.count-result:empty { display: none; }
+.count-result { padding: 14px; text-align: center; }
+.count-result small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.ok-big, .warn-big, .bad-big { font-size: 19px; font-weight: 700; }
+.ok-big { color: var(--pos); }
+.warn-big { color: var(--warn); }
+.bad-big { color: var(--neg); }
